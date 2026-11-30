@@ -1,0 +1,7 @@
+# CSV original de Kaggle (~800 MB): se descarga aparte
+TMDB_all_movies.csv
+
+# Entorno local
+.venv/
+__pycache__/
+.ipynb_checkpoints/
