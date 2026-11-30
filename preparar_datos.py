@@ -1,35 +1,16 @@
-"""Paso 1 del proyecto: limpieza del dataset de películas de TMDB.
-
-Uso (una sola vez, en local):
-    python preparar_datos.py ruta/a/TMDB_all_movies.csv
-
-Lee el CSV completo de Kaggle (~800 MB, 1,26 millones de películas), aplica los
-filtros de limpieza en orden y guarda datos/peliculas_limpias.csv, que es el
-archivo liviano que lee el notebook en Google Colab.
-
-Dataset original: "TMDB Movies Dataset 2026 (Daily Updates)" de Alan Vourc'h,
-Kaggle, licencia Apache 2.0:
-https://www.kaggle.com/datasets/alanvourch/tmdb-movies-daily-updates
-"""
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-# ---------------------------------------------------------------------------
-# Parámetros de la limpieza
-# ---------------------------------------------------------------------------
-UMBRAL_USD = 1_000_000         # presupuesto y recaudación mínimos (filtra errores de digitación)
+UMBRAL_USD = 1_000_000
 ANIO_MIN, ANIO_MAX = 1980, 2024
-ANIO_EXCLUIDO = 2020           # pandemia: salas cerradas
-DURACION_MIN = 40              # minutos; solo largometrajes
-ANIO_BASE_IPC = 2024           # los presupuestos se expresan en dólares de 2024
+ANIO_EXCLUIDO = 2020 
+DURACION_MIN = 40
+ANIO_BASE_IPC = 2024
 
 SALIDA = Path(__file__).parent / "datos" / "peliculas_limpias.csv"
 
-# IPC de EE. UU. (CPI-U, todos los ítems, promedio de ciudades, sin ajuste estacional,
-# serie CUUR0000SA0), promedio anual de los 12 meses.
-# Fuente: U.S. Bureau of Labor Statistics, https://www.bls.gov/cpi/ (API pública, nov. 2026).
 IPC = {
     1980: 82.408, 1981: 90.925, 1982: 96.500, 1983: 99.600, 1984: 103.883,
     1985: 107.567, 1986: 109.608, 1987: 113.625, 1988: 118.258, 1989: 123.967,
@@ -42,9 +23,6 @@ IPC = {
     2020: 258.811, 2021: 270.970, 2022: 292.655, 2023: 304.702, 2024: 313.689,
 }
 
-# Solo las columnas que se usan. Se dejan fuera las que existen recién después
-# del estreno (vote_average, vote_count, popularity, imdb_rating, imdb_votes):
-# usarlas sería fuga de datos. La recaudación se conserva solo para crear la etiqueta.
 COLUMNAS = [
     "id", "title", "status", "release_date", "budget", "revenue", "runtime", "imdb_id",
     "original_language", "genres", "production_companies", "production_countries",
@@ -69,26 +47,18 @@ def main(ruta_csv):
     df["anio"] = df["fecha"].dt.year
 
     pasos = [
-        # Las no estrenadas no tienen recaudación real.
         ("Estrenada (status = Released)", lambda d: d["status"] == "Released"),
-        # Sin fecha no se puede ubicar la película en un bloque temporal.
         ("Fecha de estreno válida", lambda d: d["fecha"].notna()),
-        # En TMDB, 0 significa "no registrado", no "costó cero".
         ("Presupuesto y recaudación > 0", lambda d: (d["budget"] > 0) & (d["revenue"] > 0)),
-        # 2025-2026 todavía acumulan recaudación; 2020 es el año de la pandemia.
         (f"Años {ANIO_MIN}-{ANIO_MAX} sin {ANIO_EXCLUIDO}",
          lambda d: d["anio"].between(ANIO_MIN, ANIO_MAX) & (d["anio"] != ANIO_EXCLUIDO)),
         ("Sin id duplicado", lambda d: ~d["id"].duplicated()),
         ("Sin imdb_id duplicado", lambda d: d["imdb_id"].isna() | ~d["imdb_id"].duplicated()),
-        # El mismo monto copiado en ambos campos es un dato de relleno.
         ("Presupuesto distinto de recaudación", lambda d: d["budget"] != d["revenue"]),
-        # Elimina presupuestos anotados "en millones" (budget = 5) y otros errores.
         (f"Presupuesto y recaudación >= {UMBRAL_USD:,} USD",
          lambda d: (d["budget"] >= UMBRAL_USD) & (d["revenue"] >= UMBRAL_USD)),
         (f"Duración >= {DURACION_MIN} min", lambda d: d["runtime"] >= DURACION_MIN),
-        # Las películas para TV no tienen taquilla.
         ("Sin género TV Movie", lambda d: ~d["genres"].fillna("").str.contains("TV Movie")),
-        # Montos exactos y redondos con un ratio enorme (p. ej. 1 M -> 100 M): inventados.
         ("Sin montos inventados",
          lambda d: ~((d["budget"] % 1_000_000 == 0)
                      & (d["revenue"] % 10_000_000 == 0)
@@ -97,11 +67,8 @@ def main(ruta_csv):
     ]
     df, tabla = filtrar(df, pasos)
 
-    # Etiqueta: rentable si recauda al menos el doble de su presupuesto
-    # (el marketing y la distribución cuestan aproximadamente lo mismo que el rodaje).
     rentable = (df["revenue"] >= 2 * df["budget"]).astype(int)
 
-    # Presupuesto en dólares de 2024, para que la inflación no parezca un cambio en los datos.
     presupuesto_real = df["budget"] * IPC[ANIO_BASE_IPC] / df["anio"].map(IPC)
 
     limpio = pd.DataFrame({
@@ -117,8 +84,6 @@ def main(ruta_csv):
         "duracion": df["runtime"].astype(int),
         "idioma_original": df["original_language"],
         "generos": df["genres"],
-        # Vacíos: sin productora o país informado, y sin clasificación de EE. UU.
-        # (esta última es casi siempre una película no estadounidense).
         "productoras": df["production_companies"].fillna(""),
         "paises": df["production_countries"].fillna(""),
         "clasificacion": df["certification_us"].fillna("Sin clasificación"),
