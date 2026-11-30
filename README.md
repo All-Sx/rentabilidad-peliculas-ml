@@ -13,6 +13,7 @@ split aleatorio habitual.
 |---|---|
 | `preparar_datos.py` | Limpieza del dataset original (paso 1). Se ejecuta una sola vez, en local. |
 | `datos/peliculas_limpias.csv` | Resultado de la limpieza: 8.224 películas. Es lo que lee el notebook. |
+| `proyecto.ipynb` | Notebook para Google Colab: variables y análisis exploratorio (paso 2). [Abrir en Colab](https://colab.research.google.com/github/All-Sx/rentabilidad-peliculas-ml/blob/main/proyecto.ipynb) |
 
 ## Reproducir la limpieza
 
